@@ -112,41 +112,59 @@ datos |>
 
 ## 6. Estrés percibido (PSS)
 
-La base incluye `pss_total_recorded`, la puntuación total guardada en el Excel. Se conserva este valor para no alterar el cálculo original. No se reconstruye la puntuación desde los ítems porque el archivo disponible no documenta de forma suficiente la codificación previa de los ítems positivos.
+La escala PSS-10 evalúa el estrés percibido durante el último mes y contiene diez preguntas con respuestas de 0 a 4 puntos. Para obtener la puntuación total, es necesario invertir los ítems positivos 4, 5, 7 y 8, utilizando la fórmula 4 menos la respuesta original.
 
-El artículo utiliza las categorías: bajo (0–13), moderado (14–26) y alto (27–40).
+Durante la revisión de la base se identificó una discrepancia entre la puntuación total registrada en el archivo original y la puntuación obtenida al aplicar la inversión de los ítems positivos. Por ello, se conservaron ambas variables y se utilizó la puntuación recalculada como medida principal del análisis.
 
 ```{r}
 datos <- datos |>
   mutate(
-    pss_categoria = case_when(
-      is.na(pss_total_recorded) ~ NA_character_,
-      pss_total_recorded <= 13 ~ "Bajo",
-      pss_total_recorded <= 26 ~ "Moderado",
-      pss_total_recorded <= 40 ~ "Alto",
-      TRUE ~ NA_character_
-    ),
-    pss_categoria = factor(pss_categoria,
-                           levels = c("Bajo", "Moderado", "Alto"))
+    pss_q4_rev = 4 - pss_q4,
+    pss_q5_rev = 4 - pss_q5,
+    pss_q7_rev = 4 - pss_q7,
+    pss_q8_rev = 4 - pss_q8,
+
+    pss_total_correcto = rowSums(
+      across(c(
+        pss_q1, pss_q2, pss_q3,
+        pss_q4_rev, pss_q5_rev, pss_q6,
+        pss_q7_rev, pss_q8_rev,
+        pss_q9, pss_q10
+      )),
+      na.rm = FALSE
+    )
   )
 
-tabla_pss <- datos |>
-  filter(!is.na(pss_categoria)) |>
-  count(pss_categoria) |>
-  mutate(porcentaje = 100*n/sum(n))
-
-kable(tabla_pss, digits = 1,
-      caption = "Categorías de estrés percibido (PSS)")
+summary(datos$pss_total_correcto)
 ```
 
 ```{r}
-ggplot(datos, aes(x = pss_total_recorded)) +
+resumen_pss <- datos |>
+  summarise(
+    n = sum(!is.na(pss_total_correcto)),
+    media = mean(pss_total_correcto, na.rm = TRUE),
+    desviacion = sd(pss_total_correcto, na.rm = TRUE),
+    mediana = median(pss_total_correcto, na.rm = TRUE),
+    minimo = min(pss_total_correcto, na.rm = TRUE),
+    maximo = max(pss_total_correcto, na.rm = TRUE)
+  )
+
+kable(resumen_pss, digits = 2,
+      caption = "Estadísticas descriptivas del PSS-10 recalculado")
+```
+
+```{r}
+ggplot(datos, aes(x = pss_total_correcto)) +
   geom_histogram(binwidth = 2, color = "white") +
-  labs(title = "Distribución de la puntuación PSS",
-       x = "Puntuación PSS registrada",
-       y = "Número de participantes") +
+  labs(
+    title = "Distribución del estrés percibido",
+    x = "Puntuación PSS-10 recalculada",
+    y = "Número de participantes"
+  ) +
   theme_minimal()
 ```
+
+La puntuación teórica del PSS-10 se encuentra entre 0 y 40. Debido a la discrepancia identificada en la puntuación original, no se aplican automáticamente las categorías de interpretación publicadas en el artículo a la puntuación recalculada.
 
 ## 7. Estrés subjetivo (SSS)
 
@@ -187,36 +205,49 @@ ggplot(datos, aes(x = sss_score)) +
 
 ## 8. Relación entre PSS y SSS
 
+Para evaluar la asociación entre el estrés percibido y el estrés subjetivo se utilizó el coeficiente de correlación de Spearman, debido a que las variables no presentaron una distribución normal según la prueba de Shapiro-Wilk.
+
+Se consideraron únicamente los participantes que tenían puntuaciones válidas en ambas variables.
+
 ```{r}
 datos_pareados <- datos |>
-  filter(!is.na(pss_total_recorded), !is.na(sss_score))
+  filter(
+    !is.na(pss_total_correcto),
+    !is.na(sss_score)
+  )
 
 nrow(datos_pareados)
 ```
 
 ```{r}
-correlacion <- cor.test(
-  datos_pareados$pss_total_recorded,
+correlacion_spearman <- cor.test(
+  datos_pareados$pss_total_correcto,
   datos_pareados$sss_score,
   method = "spearman",
   exact = FALSE
 )
 
-correlacion
+correlacion_spearman
 ```
 
 ```{r}
 ggplot(datos_pareados,
-       aes(x = pss_total_recorded, y = sss_score)) +
-  geom_point(alpha = 0.7) +
-  geom_smooth(method = "lm", se = TRUE) +
-  labs(title = "PSS y SSS en los participantes con ambas medidas",
-       x = "Puntuación PSS registrada",
-       y = "Puntuación SSS (0–10)") +
+       aes(x = pss_total_correcto, y = sss_score)) +
+  geom_jitter(width = 0.15, height = 0.08, alpha = 0.6) +
+  geom_smooth(method = "loess", se = TRUE) +
+  labs(
+    title = "Relación entre PSS-10 y SSS",
+    x = "Puntuación PSS-10 recalculada",
+    y = "Puntuación SSS (0–10)"
+  ) +
   theme_minimal()
 ```
 
-Interpretar el coeficiente rho, su dirección y el valor p. La correlación no demuestra causalidad.
+### Interpretación de los resultados
+
+Se obtuvo una correlación positiva moderada entre el PSS-10 recalculado y el SSS (rho = 0.5405; p = 3.254 × 10⁻¹³; n = 156). Esto indica que los participantes con mayores puntuaciones de estrés percibido tienden a presentar también mayores puntuaciones de estrés subjetivo.
+
+La asociación fue estadísticamente significativa. Sin embargo, estos resultados no permiten establecer una relación de causalidad.
 
 ## 9. Comparaciones exploratorias por género codificado
 
@@ -264,28 +295,38 @@ Para una codificación temática rigurosa, leer las respuestas completas, defini
 
 ## 11. Comparación con el artículo original
 
-El artículo reporta para PSS una media de 16.94 (DE 7.06) y para SSS una media de 4.88 (DE 2.62). También reporta una correlación positiva entre ambas medidas (r = 0.72, p < 0.005) en 156 observaciones pareadas.
+El estudio original de Lane et al. (2020) reportó una media de 16.94 (DE = 7.06) para la puntuación PSS y una media de 4.885 (DE = 2.621) para el SSS.
 
-Comparar esos valores con los resultados reproducidos en este documento. Diferencias pequeñas pueden deberse al manejo de valores ausentes o al redondeo; cualquier discrepancia debe investigarse antes de concluir.
+En nuestro análisis, la puntuación PSS-10 recalculada presentó una media de 21.31 (DE = 4.14), mientras que el SSS presentó una media de 4.885 (DE = 2.621).
+
+En cuanto a la relación entre ambas medidas, el artículo original reportó una correlación de aproximadamente 0.72. En nuestro análisis, utilizando el coeficiente de Spearman y la puntuación PSS-10 recalculada, se obtuvo una correlación de 0.5405.
+
+Estas diferencias deben interpretarse considerando que el artículo original y nuestra revisión de los ítems no utilizan puntuaciones PSS equivalentes. La base contiene una puntuación total registrada que coincide con la suma directa de las respuestas, mientras que nuestro análisis aplica la inversión de los ítems positivos 4, 5, 7 y 8, de acuerdo con el procedimiento estándar de la PSS-10.
+
+Por esta razón, los resultados recalculados se presentan como un análisis complementario y no como una reproducción exacta de los resultados originales.
 
 ## 12. Conclusiones
 
-Completar después de ejecutar el análisis:
+1. La muestra estuvo conformada por 161 registros de estudiantes de último año de medicina de una universidad de Irlanda, aunque algunas variables presentaron datos ausentes.
 
-1. Describir la distribución de PSS y SSS.
-2. Indicar la proporción de participantes en cada categoría.
-3. Resumir la asociación entre las dos medidas.
-4. Describir los temas principales identificados manualmente en las respuestas abiertas.
-5. Reconocer las limitaciones de la base y de su población.
+2. La puntuación PSS-10 recalculada presentó una media de 21.31 y una desviación estándar de 4.14, mientras que la puntuación SSS tuvo una media de 4.885 y una desviación estándar de 2.621.
+
+3. Se encontró una asociación positiva moderada y estadísticamente significativa entre el PSS-10 recalculado y el SSS (rho = 0.5405; p < 0.001; n = 156).
+
+4. Los resultados sugieren que mayores niveles de estrés percibido tienden a relacionarse con mayores niveles de estrés subjetivo, sin demostrar una relación causal.
+
+5. La discrepancia identificada entre la puntuación PSS registrada y la recalculada constituye una limitación importante que debe considerarse al interpretar los resultados.
 
 ## 13. Limitaciones y ética
 
-- La muestra corresponde a estudiantes de último año de una sola universidad irlandesa.
-- Los resultados no se generalizan automáticamente a estudiantes de otros países o ciclos.
-- Hay valores ausentes y códigos cuyo significado no se documenta en el Excel.
-- El análisis de datos públicos no autoriza intentar identificar a los participantes.
-- Las categorías de estrés son descripciones de escalas de investigación, no diagnósticos clínicos.
-- Las asociaciones observadas no prueban causalidad.
+- La muestra corresponde a estudiantes de último año de medicina de una sola universidad de Irlanda, por lo que los resultados no se pueden generalizar automáticamente a otras poblaciones.
+- Se identificaron datos ausentes en algunas variables, lo que redujo el número de participantes disponibles para determinados análisis.
+- Se encontró una discrepancia entre la puntuación PSS registrada originalmente y la puntuación recalculada mediante la inversión de los ítems positivos.
+- Los códigos de género y GEM no cuentan con una documentación suficiente para asignarles etiquetas definitivas.
+- Los valores extremos identificados mediante diagramas de caja fueron conservados, ya que no se encontraron evidencias suficientes para considerarlos errores.
+- Las categorías de las escalas de estrés son medidas descriptivas de investigación y no constituyen diagnósticos clínicos.
+- Al tratarse de un estudio transversal, las asociaciones encontradas no permiten establecer causalidad.
+- Se utilizaron datos públicos, respetando la confidencialidad y sin intentar identificar a los participantes.
 
 ## 14. Referencias
 
