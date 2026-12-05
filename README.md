@@ -1,2 +1,3 @@
-# Estres_Academico_Medicina
-Análisis de datos sobre el estrés académico en estudiantes de medicina.
+# Scripts Quarto
+
+El análisis principal está en `analisis_estres.qmd`. Abrir el proyecto desde la raíz y renderizar este documento con Quarto.

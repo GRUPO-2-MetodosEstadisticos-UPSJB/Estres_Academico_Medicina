@@ -1,0 +1,294 @@
+---
+title: "Estrés académico en estudiantes de medicina"
+subtitle: "Análisis secundario de datos públicos de Lane et al. (2020)"
+author: "Nombre del estudiante / grupo"
+date: today
+lang: es
+format:
+  html:
+    toc: true
+    number-sections: true
+    code-fold: true
+    theme: cosmo
+execute:
+  echo: true
+  warning: false
+  message: false
+---
+
+## 1. Introducción
+
+Este proyecto analiza una base pública del estudio de Lane et al. (2020), realizado con estudiantes de último año de medicina de University College Dublin, Irlanda. El estudio original utilizó un diseño transversal de métodos mixtos e incluyó medidas de estrés percibido, estrés subjetivo y preguntas abiertas.
+
+**Importante:** se trata de un análisis secundario de datos publicados. La muestra no representa a estudiantes de medicina del Perú ni a todos los ciclos académicos.
+
+## 2. Pregunta y objetivos
+
+**Pregunta:** ¿Cómo se distribuyen las puntuaciones de estrés percibido (PSS) y estrés subjetivo (SSS) en los participantes, y qué asociación se observa entre ambas medidas?
+
+**Objetivo:** describir PSS y SSS, explorar su relación y resumir las respuestas abiertas disponibles.
+
+## 3. Paquetes e importación
+
+```{r}
+library(tidyverse)
+library(janitor)
+library(broom)
+library(knitr)
+library(stringr)
+
+datos <- readr::read_csv(
+  "data/datos_estres_limpios.csv",
+  na = c("", "NA"),
+  show_col_types = FALSE
+)
+
+glimpse(datos)
+```
+
+## 4. Control de calidad
+
+```{r}
+# Número de filas y columnas
+dim(datos)
+
+# Datos ausentes por variable
+faltantes <- tibble(
+  variable = names(datos),
+  n_ausentes = map_int(datos, ~sum(is.na(.x))),
+  porcentaje = 100 * n_ausentes / nrow(datos)
+)
+
+kable(faltantes, digits = 1,
+      caption = "Datos ausentes por variable")
+```
+
+```{r}
+# Revisar valores válidos de variables centrales
+summary(datos$age)
+summary(datos$pss_total_recorded)
+summary(datos$sss_score)
+
+# Comprobar que el identificador no se repita
+sum(duplicated(datos$participant_id))
+```
+
+La base limpia conserva los 161 participantes. El valor `-999` se trata como dato ausente. El valor `-2980` en la puntuación PSS es un artefacto de hoja de cálculo asociado a ítems ausentes y también se trata como ausente.
+
+## 5. Descripción de la muestra
+
+```{r}
+resumen_edad <- datos |>
+  summarise(
+    n_valido = sum(!is.na(age)),
+    media = mean(age, na.rm = TRUE),
+    desviacion = sd(age, na.rm = TRUE),
+    mediana = median(age, na.rm = TRUE),
+    minimo = min(age, na.rm = TRUE),
+    maximo = max(age, na.rm = TRUE)
+  )
+
+kable(resumen_edad, digits = 2,
+      caption = "Resumen de edad")
+```
+
+```{r}
+# Distribución de códigos de género sin asignar etiquetas no verificadas
+datos |>
+  count(gender_code, name = "n") |>
+  mutate(porcentaje = 100*n/sum(n)) |>
+  kable(digits = 1, caption = "Códigos de género tal como aparecen en la fuente")
+```
+
+```{r}
+# GEM: los códigos 1 y 2 se mantienen en el análisis.
+# El artículo informa 65 participantes GEM y 96 no GEM;
+# confirmar la codificación con el equipo autor antes de usar etiquetas.
+datos |>
+  count(gem_code, name = "n") |>
+  mutate(porcentaje = 100*n/sum(n)) |>
+  kable(digits = 1, caption = "Códigos GEM registrados")
+```
+
+## 6. Estrés percibido (PSS)
+
+La base incluye `pss_total_recorded`, la puntuación total guardada en el Excel. Se conserva este valor para no alterar el cálculo original. No se reconstruye la puntuación desde los ítems porque el archivo disponible no documenta de forma suficiente la codificación previa de los ítems positivos.
+
+El artículo utiliza las categorías: bajo (0–13), moderado (14–26) y alto (27–40).
+
+```{r}
+datos <- datos |>
+  mutate(
+    pss_categoria = case_when(
+      is.na(pss_total_recorded) ~ NA_character_,
+      pss_total_recorded <= 13 ~ "Bajo",
+      pss_total_recorded <= 26 ~ "Moderado",
+      pss_total_recorded <= 40 ~ "Alto",
+      TRUE ~ NA_character_
+    ),
+    pss_categoria = factor(pss_categoria,
+                           levels = c("Bajo", "Moderado", "Alto"))
+  )
+
+tabla_pss <- datos |>
+  filter(!is.na(pss_categoria)) |>
+  count(pss_categoria) |>
+  mutate(porcentaje = 100*n/sum(n))
+
+kable(tabla_pss, digits = 1,
+      caption = "Categorías de estrés percibido (PSS)")
+```
+
+```{r}
+ggplot(datos, aes(x = pss_total_recorded)) +
+  geom_histogram(binwidth = 2, color = "white") +
+  labs(title = "Distribución de la puntuación PSS",
+       x = "Puntuación PSS registrada",
+       y = "Número de participantes") +
+  theme_minimal()
+```
+
+## 7. Estrés subjetivo (SSS)
+
+El cuestionario solicita marcar el nivel de estrés durante el último mes en una escala de 0 (mínimo) a 10 (máximo). El artículo utiliza las categorías bajo (0–3), moderado (4–6) y alto (7–10).
+
+```{r}
+datos <- datos |>
+  mutate(
+    sss_categoria = case_when(
+      is.na(sss_score) ~ NA_character_,
+      sss_score <= 3 ~ "Bajo",
+      sss_score <= 6 ~ "Moderado",
+      sss_score <= 10 ~ "Alto",
+      TRUE ~ NA_character_
+    ),
+    sss_categoria = factor(sss_categoria,
+                           levels = c("Bajo", "Moderado", "Alto"))
+  )
+
+tabla_sss <- datos |>
+  filter(!is.na(sss_categoria)) |>
+  count(sss_categoria) |>
+  mutate(porcentaje = 100*n/sum(n))
+
+kable(tabla_sss, digits = 1,
+      caption = "Categorías de estrés subjetivo (SSS)")
+```
+
+```{r}
+ggplot(datos, aes(x = sss_score)) +
+  geom_histogram(binwidth = 1, boundary = -0.5, color = "white") +
+  scale_x_continuous(breaks = 0:10) +
+  labs(title = "Distribución del estrés subjetivo",
+       x = "Puntuación SSS (0–10)",
+       y = "Número de participantes") +
+  theme_minimal()
+```
+
+## 8. Relación entre PSS y SSS
+
+```{r}
+datos_pareados <- datos |>
+  filter(!is.na(pss_total_recorded), !is.na(sss_score))
+
+nrow(datos_pareados)
+```
+
+```{r}
+correlacion <- cor.test(
+  datos_pareados$pss_total_recorded,
+  datos_pareados$sss_score,
+  method = "spearman",
+  exact = FALSE
+)
+
+correlacion
+```
+
+```{r}
+ggplot(datos_pareados,
+       aes(x = pss_total_recorded, y = sss_score)) +
+  geom_point(alpha = 0.7) +
+  geom_smooth(method = "lm", se = TRUE) +
+  labs(title = "PSS y SSS en los participantes con ambas medidas",
+       x = "Puntuación PSS registrada",
+       y = "Puntuación SSS (0–10)") +
+  theme_minimal()
+```
+
+Interpretar el coeficiente rho, su dirección y el valor p. La correlación no demuestra causalidad.
+
+## 9. Comparaciones exploratorias por género codificado
+
+Debido a que el archivo no incluye un diccionario inequívoco para los códigos de género, se presentan las distribuciones por código sin asignar etiquetas de hombre o mujer.
+
+```{r}
+datos |>
+  filter(!is.na(gender_code), !is.na(pss_total_recorded)) |>
+  group_by(gender_code) |>
+  summarise(
+    n = n(),
+    mediana_pss = median(pss_total_recorded),
+    rango_intercuartil = IQR(pss_total_recorded),
+    .groups = "drop"
+  ) |>
+  kable(digits = 2, caption = "PSS por código de género")
+```
+
+Si se confirma documentalmente la codificación, podrá añadirse una comparación inferencial apropiada. No se debe interpretar `N` como una categoría de género sin conocer su significado.
+
+## 10. Respuestas abiertas: exploración descriptiva
+
+Las respuestas abiertas incluyen factores que generan estrés, reacciones y estrategias de afrontamiento. Las siguientes tablas muestran ejemplos de respuestas no vacías; la interpretación temática requiere lectura y codificación manual.
+
+```{r}
+respuestas_estresores <- datos |>
+  filter(!is.na(stressors_text), str_trim(stressors_text) != "") |>
+  select(participant_id, stressors_text)
+
+head(respuestas_estresores, 10) |>
+  kable(caption = "Ejemplos de respuestas sobre factores estresantes")
+```
+
+```{r}
+respuestas_afrontamiento <- datos |>
+  filter(!is.na(coping_strategies_text),
+         str_trim(coping_strategies_text) != "") |>
+  select(participant_id, coping_strategies_text)
+
+head(respuestas_afrontamiento, 10) |>
+  kable(caption = "Ejemplos de estrategias de afrontamiento")
+```
+
+Para una codificación temática rigurosa, leer las respuestas completas, definir categorías, documentar reglas de codificación y revisar los casos ambiguos. No se infieren frecuencias temáticas mediante simples búsquedas de palabras.
+
+## 11. Comparación con el artículo original
+
+El artículo reporta para PSS una media de 16.94 (DE 7.06) y para SSS una media de 4.88 (DE 2.62). También reporta una correlación positiva entre ambas medidas (r = 0.72, p < 0.005) en 156 observaciones pareadas.
+
+Comparar esos valores con los resultados reproducidos en este documento. Diferencias pequeñas pueden deberse al manejo de valores ausentes o al redondeo; cualquier discrepancia debe investigarse antes de concluir.
+
+## 12. Conclusiones
+
+Completar después de ejecutar el análisis:
+
+1. Describir la distribución de PSS y SSS.
+2. Indicar la proporción de participantes en cada categoría.
+3. Resumir la asociación entre las dos medidas.
+4. Describir los temas principales identificados manualmente en las respuestas abiertas.
+5. Reconocer las limitaciones de la base y de su población.
+
+## 13. Limitaciones y ética
+
+- La muestra corresponde a estudiantes de último año de una sola universidad irlandesa.
+- Los resultados no se generalizan automáticamente a estudiantes de otros países o ciclos.
+- Hay valores ausentes y códigos cuyo significado no se documenta en el Excel.
+- El análisis de datos públicos no autoriza intentar identificar a los participantes.
+- Las categorías de estrés son descripciones de escalas de investigación, no diagnósticos clínicos.
+- Las asociaciones observadas no prueban causalidad.
+
+## 14. Referencias
+
+Lane A, McGrath J, Cleary E, Guerandel A, Malone KM. Worried, weary and worn out: mixed-method study of stress and well-being in final-year medical students. BMJ Open. 2020;10(12):e040245. doi:10.1136/bmjopen-2020-040245.
+
+Lane A, McGrath J, Cleary E, Guerandel A, Malone KM. Dataset. Dryad. 2020. doi:10.5061/dryad.2jm63xskj.

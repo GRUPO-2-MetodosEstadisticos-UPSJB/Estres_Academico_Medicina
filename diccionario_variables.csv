@@ -1,0 +1,13 @@
+﻿variable,descripcion,tipo,codificacion_observaciones
+participant_id,Identificador anónimo asignado en la base pública,Identificador,No usar como predictor
+batch,Código de lote/grupo presente en el archivo; significado no explicado en los archivos entregados,Categórica nominal codificada,"1, 2"
+age,Edad en años,Cuantitativa discreta,Años; -999 tratado como dato ausente
+gender_code,Código de género tal como aparece en la base; no hay diccionario de códigos adjunto,Categórica nominal codificada,"1, 2, N; no recodificar sin confirmar"
+gem_code,Condición Graduate Entry Medicine (GEM); códigos 1/2 inferidos por correspondencia con frecuencias del artículo,Categórica nominal codificada,1=GEM; 2=No GEM; -999 ausente
+pss_q1 a pss_q10,"Respuestas a los 10 ítems de Perceived Stress Scale, escala 0–4",Ordinal,0=Never; 1=Almost Never; 2=Sometimes; 3=Fairly Often; 4=Very Often
+pss_total_recorded,Puntuación total PSS registrada en el Excel original,Cuantitativa discreta,Se conserva el valor publicado en la hoja; -2980 se considera error de fórmula por -999
+sss_score,Autovaloración de estrés durante el último mes en una línea de 0 a 10,Cuantitativa discreta,0=mínimo; 10=máximo
+stressors_text,Respuesta abierta: factores que generan estrés,Texto cualitativo,Puede contener respuestas múltiples
+stress_reactions_text,Respuesta abierta: sentimientos/reacciones ante el estrés,Texto cualitativo,Puede contener respuestas múltiples
+coping_strategies_text,Respuesta abierta: estrategias de afrontamiento,Texto cualitativo,Puede contener respuestas múltiples
+additional_comments,Comentarios adicionales,Texto cualitativo,Alta proporción de respuestas vacías
